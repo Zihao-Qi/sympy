@@ -2,14 +2,14 @@ from __future__ import annotations
 from sympy.testing.pytest import raises
 
 from sympy.polys.polymatrix import PolyMatrix
-from sympy.polys import Poly
+from sympy.polys import Poly, PurePoly
+from sympy.polys.polyerrors import CoercionFailed, UnificationFailed
 
 from sympy.core.singleton import S
 from sympy.matrices.dense import Matrix
-from sympy.polys.domains.integerring import ZZ
-from sympy.polys.domains.rationalfield import QQ
+from sympy.polys.domains import GF, QQ, ZZ, ZZ_I
 
-from sympy.abc import x, y
+from sympy.abc import x, y, z
 
 
 def _test_polymatrix():
@@ -88,6 +88,47 @@ def test_polymatrix_constructor():
 
     # XXX: Maybe a bug in parallel_poly_from_expr (x lost from gens and domain):
     assert PolyMatrix([Poly(y, x), 1]) == PolyMatrix([[y], [1]], ring=QQ[y])
+
+
+def test_polymatrix_constructor_generator_order():
+    p = Poly(x + y**2, y, x)
+    M = PolyMatrix([[p]], ring=QQ[x, y])
+    assert M.domain == QQ
+    assert M.gens == (x, y)
+    assert M[0, 0] == Poly(x + y**2, x, y, domain=QQ)
+
+    M = PolyMatrix([p], ring=QQ[x, z, y])
+    assert M[0] == Poly(x + y**2, x, z, y, domain=QQ)
+
+
+def test_polymatrix_constructor_inferred_generator_order():
+    p = Poly(x + y**2, y, x)
+    q = Poly(x/2 + y, x, y)
+    for a, b in [(p, q), (q, p)]:
+        M = PolyMatrix([[a, b]])
+        assert M.domain == QQ
+        assert M.gens == a.gens
+        assert M.to_Matrix() == Matrix([[a.as_expr(), b.as_expr()]])
+
+
+def test_polymatrix_constructor_extra_generator():
+    raises(CoercionFailed, lambda: PolyMatrix([Poly(x + y, x, y)], ring=QQ[x]))
+
+
+def test_polymatrix_constructor_incompatible_characteristics():
+    p = Poly(-x, x, domain=GF(5))
+    raises(UnificationFailed, lambda: PolyMatrix([p], ring=GF(2)[x]))
+
+
+def test_polymatrix_constructor_gaussian_integer_coefficients():
+    M = PolyMatrix([Poly(x, x, domain=ZZ_I)], ring=QQ[x])
+    assert M[0] == Poly(x, x, domain=QQ)
+
+
+def test_polymatrix_constructor_pure_poly():
+    p = PurePoly(x + 1, x)
+    assert PolyMatrix([p], ring=QQ[y])[0] == Poly(y + 1, y, domain=QQ)
+    raises(UnificationFailed, lambda: PolyMatrix([p], ring=QQ[x, y]))
 
 
 def test_polymatrix_eq():
