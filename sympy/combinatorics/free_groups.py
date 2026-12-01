@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import repeat
 from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
@@ -702,10 +703,13 @@ class FreeGroupElement(CantSympify, DefaultPrinting, tuple):
         """
         For an associative word `self`, a subword `gen`, and an associative
         word `by` (identity by default), return the associative word obtained by
-        replacing each occurrence of `gen` in `self` by `by`. If `_all = True`,
-        the occurrences of `gen` that may appear after the first substitution will
-        also be replaced and so on until no occurrences are found. This might not
-        always terminate (e.g. `(x).eliminate_word(x, x**2, _all=True)`).
+        replacing non-overlapping occurrences of `gen` by `by` from left to
+        right. If `inverse=True` (default), occurrences of the inverse of `gen`
+        are replaced by the inverse of `by` in the same pass. If `_all=True`,
+        repeat on the reduced result to replace newly formed occurrences.
+        A word equal to `gen` is replaced once by `by` and returned. If `by`
+        equals `gen` or its inverse, at most one pass is made. Otherwise,
+        repetition need not terminate (e.g. `(x*y).eliminate_word(x, x**2, _all=True)`).
 
         Examples
         ========
@@ -731,33 +735,59 @@ class FreeGroupElement(CantSympify, DefaultPrinting, tuple):
             by = self.group.identity
         if not gen:
             raise ValueError("gen must be a non-empty word")
-        if self.is_independent(gen) or gen == by:
+        if gen == by or len(gen) > len(self):
             return self
         if gen == self:
             return by
-        if gen**-1 == by:
+
+        # Share equal letters so matching long common prefixes can compare by identity.
+        alphabet = {}
+
+        def oriented_letters(word):
+            letters = []
+            for label, exp in word.array_form:
+                letter = (label, 1 if exp > 0 else -1)
+                letters.extend(repeat(alphabet.setdefault(letter, letter), abs(exp)))
+            return letters
+
+        pattern = oriented_letters(gen)
+        size = len(pattern)
+        inv_gen = gen.inverse()
+        inv_pattern = oriented_letters(inv_gen) if inverse else None
+        if inv_gen == by:
             _all = False
+        inv_by = None
         word = self
-        l = len(gen)
-
-        try:
-            i = word.subword_index(gen)
-            k = 1
-        except ValueError:
-            if not inverse:
+        while True:
+            letters = oriented_letters(word)
+            parts = []
+            start = i = 0
+            last = len(letters) - size
+            while i <= last:
+                candidate = letters[i:i + size]
+                if candidate == pattern:
+                    replacement = by
+                elif candidate == inv_pattern:
+                    if inv_by is None:
+                        inv_by = by.inverse()
+                    replacement = inv_by
+                else:
+                    i += 1
+                    continue
+                if start < i:
+                    parts.append(self.group.dtype(letters[start:i]))
+                parts.append(replacement)
+                i += size
+                start = i
+            if not parts:
                 return word
-            try:
-                i = word.subword_index(gen**-1)
-                k = -1
-            except ValueError:
+            if start < len(letters):
+                parts.append(self.group.dtype(letters[start:]))
+            word = self.group.dtype.prod(parts)
+            if not _all:
                 return word
-
-        word = word.subword(0, i)*by**k*word.subword(i+l, len(word)).eliminate_word(gen, by)
-
-        if _all:
-            return word.eliminate_word(gen, by, _all=True, inverse=inverse)
-        else:
-            return word
+            if word == gen:
+                return by
 
     def __len__(self):
         """
