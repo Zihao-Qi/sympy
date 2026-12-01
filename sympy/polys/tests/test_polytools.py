@@ -1424,6 +1424,8 @@ def test_Poly_homogenize():
     assert Poly(x**2+y).homogenize(z) == Poly(x**2+y*z)
     assert Poly(x+y).homogenize(z) == Poly(x+y, x, y, z)
     assert Poly(x+y**2).homogenize(y) == Poly(x*y+y**2)
+    assert Poly(x**2*y + 3*x + 2, x, y).homogenize(x) == Poly(x**2*y + 5*x**3, x, y)
+    assert Poly(x + 1, x, modulus=2).homogenize(x) == Poly(0, x, modulus=2)
 
 
 def test_Poly_homogeneous_order():
