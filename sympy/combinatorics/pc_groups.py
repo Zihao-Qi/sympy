@@ -360,7 +360,7 @@ class Collector(DefaultPrinting):
                         word_ = free_group.dtype(word_)
                     else:
                         word_ = None
-                word = word.eliminate_word(free_group.dtype(w), word_)
+                word = word.eliminate_word(free_group.dtype(w), word_, inverse=False)
 
             if len(w) == 2 and w[1][1] > 0:
                 s2, e2 = w[1]
