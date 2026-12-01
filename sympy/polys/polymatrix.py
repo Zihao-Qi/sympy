@@ -4,7 +4,8 @@ from sympy.core.symbol import Dummy
 from sympy.core.sympify import _sympify
 
 from sympy.polys.polyerrors import CoercionFailed
-from sympy.polys.polytools import Poly, parallel_poly_from_expr
+from sympy.polys.polytools import Poly, PurePoly, parallel_poly_from_expr
+from sympy.polys.polyutils import _dict_reorder
 from sympy.polys.domains import QQ
 
 from sympy.polys.matrices import DomainMatrix
@@ -111,9 +112,17 @@ class MutablePolyDenseMatrix:
         # Efficiently convert when all elements are Poly
         if polys:
             p_ring = Poly(0, ring.symbols, domain=ring.domain)
-            to_ring = ring.ring.from_list
-            convert_poly = lambda p: to_ring(p.unify(p_ring)[0].rep.to_list())
-            elements = [convert_poly(p) for p in items]
+            elements = []
+            for p in items:
+                p, _ = p.unify(p_ring)
+                # Unification includes all ring generators but can permute them.
+                # PurePoly, unlike Poly, binds generators by position.
+                if (not isinstance(p, PurePoly) and p.gens != ring.symbols
+                        and len(p.gens) == len(ring.symbols)):
+                    monoms, coeffs = _dict_reorder(p.rep.to_dict(), p.gens, ring.symbols)
+                    elements.append(ring.ring.from_terms(zip(monoms, coeffs)))
+                else:
+                    elements.append(ring.ring.from_list(p.rep.to_list()))
         else:
             convert_expr = ring.from_sympy
             elements = [convert_expr(e.as_expr()) for e in items]
