@@ -2029,6 +2029,8 @@ def dmp_apply_pairs(
 
 def dup_slice(f: dup[Er], m: int, n: int, K: Domain[Er]) -> dup[Er]:
     """Take a continuous subsequence of terms of ``f`` in ``K[x]``."""
+    if m < 0:
+        m = 0
     k = len(f)
 
     if k >= m:
