@@ -1060,6 +1060,14 @@ def test_Poly_slice():
     g = Poly(x**3 + 1)
 
     assert g.slice(0, 3) == Poly(1, x)
+    assert g.slice(1, 3) == Poly(0, x)
+    assert g.slice(2, 10**20) == Poly(x**3, x)
+    assert g.slice(10**20, 10**20 + 1) == Poly(0, x)
+
+    assert f.slice(1, 3) == Poly(2*x**2 + 3*x, x)
+    assert f.slice(-1, 2) == Poly(3*x + 4, x)
+    assert f.slice(-10**20, 2) == Poly(3*x + 4, x)
+    assert f.slice(3, 2) == Poly(0, x)
 
 
 def test_Poly_coeffs():

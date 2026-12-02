@@ -2019,8 +2019,13 @@ class DUP_Flint(DMP[Er], Generic[Er, _TFlintPoly]):
 
     def _slice(f, m, n):
         """Take a continuous subsequence of terms of ``f``. """
-        coeffs = f._rep.coeffs()[m:n]
-        return f.from_rep(f._cls(coeffs), f.dom)
+        n = min(n, len(f._rep))
+        if n <= max(m, 0):
+            return f.from_rep(f._cls([]), f.dom)
+        rep = f._rep.truncate(n)
+        if m > 0:
+            rep = rep - rep.truncate(m)
+        return f.from_rep(rep, f.dom)
 
     def _slice_lev(f, m, n, j):
         """Take a continuous subsequence of terms of ``f``. """
