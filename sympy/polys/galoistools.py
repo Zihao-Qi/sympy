@@ -1770,7 +1770,7 @@ def gf_Qmatrix(f: dup[MPZ], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
 
 def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
     """
-    Compute a basis of the kernel of ``Q``.
+    Compute a basis of the row vectors ``v`` satisfying ``v*Q = v`` modulo ``p``.
 
     Examples
     ========
@@ -1785,47 +1785,35 @@ def gf_Qbasis(Q: list[list[MPZ]], p: MPZ, K: Domain[MPZ]) -> list[list[MPZ]]:
     [[1, 0]]
 
     """
-    Q, n = [list(q) for q in Q], len(Q)
+    # Row reduce (Q - I).T so each free column gives a fixed vector.
+    n = len(Q)
+    rows = [[a % p for a in col] for col in zip(*Q)]
+    for k in range(n):
+        rows[k][k] = (rows[k][k] - K.one) % p
 
-    for k in range(0, n):
-        Q[k][k] = (Q[k][k] - K.one) % p
-
-    for k in range(0, n):
-        for i in range(k, n):
-            if Q[k][i]:
+    pivots: list[int] = []
+    basis: list[list[MPZ]] = []
+    for k in range(n):
+        r = len(pivots)
+        for i in range(r, n):
+            if rows[i][k]:
                 break
         else:
+            v = [K.zero] * n
+            v[k] = K.one
+            for j, row in zip(pivots, rows):
+                v[j] = -row[k] % p
+            basis.append(v)
             continue
 
-        inv = K.invert(Q[k][i], p)
-
-        for j in range(0, n):
-            Q[j][i] = (Q[j][i] * inv) % p
-
-        for j in range(0, n):
-            t = Q[j][k]
-            Q[j][k] = Q[j][i]
-            Q[j][i] = t
-
-        for i in range(0, n):
-            if i != k:
-                q = Q[k][i]
-
-                for j in range(0, n):
-                    Q[j][i] = (Q[j][i] - Q[j][k] * q) % p
-
-    for i in range(0, n):
-        for j in range(0, n):
-            if i == j:
-                Q[i][j] = (K.one - Q[i][j]) % p
-            else:
-                Q[i][j] = (-Q[i][j]) % p
-
-    basis: list[list[MPZ]] = []
-
-    for qv in Q:
-        if any(qv):
-            basis.append(qv)
+        rows[r], rows[i] = rows[i], rows[r]
+        inv = K.invert(rows[r][k], p)
+        pivot = rows[r] = [(a * inv) % p for a in rows[r]]
+        for i, row in enumerate(rows):
+            c = row[k]
+            if i != r and c:
+                rows[i] = [(a - c*b) % p for a, b in zip(row, pivot)]
+        pivots.append(k)
 
     return basis
 
