@@ -570,6 +570,22 @@ def test_gf_berlekamp():
         [[1, 3], [1, 8, 4, 12], [1, 2, 3, 4, 6]]
 
 
+def test_gf_Qbasis_skipped_pivot():
+    f = ZZ.map([1, 1, 0, 1, 0, 2, 2])
+    Q = gf_Qmatrix(f, 3, ZZ)
+    basis = gf_Qbasis(Q, 3, ZZ)
+    assert len(basis) == 2
+    one, v = basis
+    assert one == [1, 0, 0, 0, 0, 0]
+    assert any(v[1:])
+    assert [sum(a*b for a, b in zip(v, col)) % 3 for col in zip(*Q)] == v
+
+
+def test_gf_berlekamp_reducible_sextic():
+    f = ZZ.map([1, 0, 0, 1, 1, 1, 1])
+    assert gf_berlekamp(f, 2, ZZ) == [[1, 1, 1], [1, 1, 0, 0, 1]]
+
+
 def test_gf_ddf():
     f = gf_from_dict({15: ZZ(1), 0: ZZ(-1)}, 11, ZZ)
     g = [([1, 0, 0, 0, 0, 10], 1),
