@@ -1,7 +1,7 @@
 from __future__ import annotations
 from sympy.combinatorics.permutations import Permutation, Perm
 from sympy.combinatorics.tensor_can import (perm_af_direct_product, dummy_sgs,
-    riemann_bsgs, get_symmetric_group_sgs, canonicalize, bsgs_direct_product)
+    riemann_bsgs, get_symmetric_group_sgs, canonicalize, canonical_free, bsgs_direct_product)
 from sympy.combinatorics.testutil import canonicalize_naive, graph_certificate
 from sympy.testing.pytest import skip, XFAIL
 
@@ -262,6 +262,48 @@ def test_canonical_free():
     dummies = [[2,3]]
     can = canonicalize(g, dummies, [None], ([], [Permutation(3)], 2, 0))
     assert can == [3,0, 2,1, 4,5]
+
+def test_canonical_free_tuple_base():
+    s = Permutation([1, 0, 3, 2, 5, 4])
+    t = Permutation([0, 1, 3, 2, 5, 4])
+    g = Permutation([1, 2, 0, 3, 4, 5])
+    assert canonical_free((0, 2, 1, 3), [s, t], g, 4) == g.array_form
+
+
+def test_canonicalize_free_index_orbit():
+    # The signed slot permutation (0 1 4)(2 3) has order six. All six
+    # placements must give the one minimizing the positions of a, b, c, d, e.
+    s = Permutation([1, 4, 3, 2, 0, 6, 5])
+    base, gens = [0, 2], [s, s**3]
+    g = Permutation([1, 2, 0, 3, 4, 5, 6])
+    tensor = (base, gens, 1, 0)
+    for i in range(6):
+        assert canonicalize(s**i*g, [], 0, tensor) == g.array_form
+        assert canonicalize(s**i*g, [3, 4], 0, tensor) == g.array_form
+
+
+def test_canonicalize_free_index_residual_symmetry():
+    s = Permutation([1, 0, 3, 4, 2, 5, 6, 7, 8])
+    t = Permutation([0, 1, 2, 3, 4, 6, 5, 7, 8])
+    tensor = ([0, 2, 5], [s, t, s**2], 1, 0)
+    # Fixing free slot 0 leaves both the three-cycle and the last swap.
+    for g in (s**-1, s, s*t):
+        assert canonicalize(g, list(range(1, 7)), 0, tensor) == list(range(9))
+
+
+def test_canonicalize_nonminimal_base_on_dummy_component():
+    b = Permutation([1, 4, 3, 2, 0, 6, 5])
+    c = Permutation([0, 2, 3, 1, 4, 5, 6, 7])
+    t = Permutation([0, 1, 2, 3, 5, 4, 6, 7])
+    g = Permutation([5, 1, 0, 3, 2, 7, 6, 8, 4, 9, 10, 11, 12])
+    dummies = list(range(3, 11))
+    first = ([0, 2], [b, b**3], 1, 0)
+    # The second component contains only dummy indices. Its base order
+    # must not change the representative of the product.
+    expected = [1, 2, 0, 3, 5, 7, 4, 6, 8, 9, 10, 11, 12]
+    for base in ([1, 4], [4, 1]):
+        assert canonicalize(g, dummies, 0, first, (base, [c, t], 1, None)) == expected
+
 
 def test_canonicalize1():
     base1, gens1 = get_symmetric_group_sgs(1)

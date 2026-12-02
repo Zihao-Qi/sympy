@@ -531,6 +531,21 @@ def double_coset_can_rep(dummies, sym, b_S, sgens, S_transversals, g):
     return TAB[0][-1]
 
 
+def _is_strong_stabilizer(size, base, gens, fixed, orbit_size):
+    """Check the filtered generators against the order of the point stabilizer."""
+    order, bound = 1, orbit_size
+    for b in base:
+        # fixed is a subset of gens. Once they coincide all subsequent
+        # orbit factors are equal, even if the chosen slot is not in base.
+        if len(fixed) == len(gens):
+            break
+        order *= len(_orbit(size, gens, b))
+        bound *= len(_orbit(size, fixed, b))
+        gens = [h for h in gens if h._array_form[b] == b]
+        fixed = [h for h in fixed if h._array_form[b] == b]
+    return order == bound
+
+
 def canonical_free(base, gens, g, num_free):
     """
     Canonicalization of a tensor with respect to free indices
@@ -582,27 +597,41 @@ def canonical_free(base, gens, g, num_free):
     g = g.array_form
     size = len(g)
     if not base:
-        return g[:]
+        return g
 
-    transversals = get_transversals(base, gens)
-    for x in sorted(g[:-2]):
-        if x not in base:
-            base.append(x)
-    h = g
-    for transv in transversals:
-        h_i = [size]*num_free
-        # find the element s in transversals[i] such that
-        # _af_rmul(h, s) has its free elements with the lowest position in h
-        s = None
-        for sk in transv.values():
-            h1 = _af_rmul(h, sk)
-            hi = [h1.index(ix) for ix in range(num_free)]
-            if hi < h_i:
-                h_i = hi
-                s = sk
-        if s:
-            h = _af_rmul(h, s)
-    return h
+    for i in range(num_free):
+        slot = g.index(i)
+        orbit = _orbit_transversal(size, gens, slot, pairs=True, af=True)
+        if len(orbit) == 1:
+            continue
+        # Put i in the least reachable slot, then only allow permutations
+        # fixing that slot. This preserves the minimum for every earlier index.
+        least, move = min(orbit)
+        if least != slot:
+            g = _af_rmul(g, _af_invert(move))
+        if i + 1 == num_free:
+            break
+        fixed = [h for h in gens if h._array_form[least] == least]
+        if least == base[0]:
+            base = base[1:]
+        else:
+            # Filtering strong generators at a different base point need not
+            # generate its stabilizer. The orbit-stabilizer theorem certifies
+            # the filtered chain if its orbit product has the required size.
+            rest = [b for b in base if b != least]
+            if not _is_strong_stabilizer(size, base, gens, fixed, len(orbit)):
+                group = PermutationGroup(gens)
+                if len(base) > 1 and least == base[1]:
+                    # Fixing both leading points leaves the same subgroup in either order.
+                    _, strong = group.baseswap(list(base), gens, 0, randomized=False)
+                else:
+                    _, strong = group.schreier_sims_incremental(base=[least] + rest)
+                fixed = [h for h in strong if h._array_form[least] == least]
+            base = rest
+        if not base or not fixed:
+            break
+        gens = fixed
+    return g
 
 
 def _get_map_slots(size, fixed_slots):
@@ -813,11 +842,11 @@ def canonicalize(g, dummies, msym, *v):
     # Determine free_i, the list of slots of tensors which are fixed
     # since they are occupied by free indices, which are fixed.
     start = 0
-    for i, (base_i, gens_i, n_i, sym_i) in enumerate(v):
+    for i, (base_i, gens_i, copies, sym_i) in enumerate(v1):
         free_i = []
         len_tens = gens_i[0].size - 2
         # for each component tensor get a list od fixed islots
-        for j in range(n_i):
+        for _ in copies:
             # get the elements corresponding to the component tensor
             h = g1[start:(start + len_tens)]
             fr = []
@@ -1076,8 +1105,16 @@ def tensor_gens(base, gens, list_free_indices, sym=0):
             return base[:], gens[:]
         else:
             H = G.pointwise_stabilizer(free_indices)
-            base, sgs = H.schreier_sims_incremental()
-            return base, sgs
+            hbase, sgs = H.schreier_sims_incremental()
+            if (hbase and not _is_minimal_bsgs(hbase, sgs)
+                    and _is_minimal_bsgs(base, gens)):
+                # H is a subgroup of G, so G's base is also a base for H.
+                # A trivial level of G's slot-ordered chain stays trivial in H.
+                _, sgs = H.schreier_sims_incremental(base=list(base))
+                active = {next(b for b in base if h._array_form[b] != b)
+                          for h in sgs if not h.is_Identity}
+                hbase = [b for b in base if b in active]
+            return hbase, sgs
 
     # if not base there is no slot symmetry for the component tensors
     # if list_free_indices.count([]) < 2 there is no commutation symmetry
